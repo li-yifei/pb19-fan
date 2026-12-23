@@ -25,6 +25,23 @@ def number(path):
     return int(path.read_text())
 
 
+def energy_counter(rapl):
+    """RAPL can be present but restricted on a non-root telemetry run."""
+    path = rapl / "energy_uj"
+    try:
+        if (rapl / "name").read_text().strip() != "package-0":
+            return None
+        wrap = number(rapl / "max_energy_range_uj")
+        if wrap <= 0:
+            raise ValueError("invalid max_energy_range_uj")
+        return path, wrap, number(path)
+    except FileNotFoundError:
+        return None
+    except (PermissionError, ValueError) as error:
+        print(f"Package power unavailable: {error}", file=sys.stderr)
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, default=60)
@@ -53,11 +70,9 @@ def main():
                         for p in core.glob("temp*_label")
                         if p.read_text().strip() == "Package id 0"), None)
     rapl = Path("/sys/class/powercap/intel-rapl:0")
-    energy_file = rapl / "energy_uj"
-    has_energy = energy_file.exists() and (rapl / "name").read_text().strip() == "package-0"
-    if has_energy:
-        wrap = number(rapl / "max_energy_range_uj")
-        prev = number(energy_file)
+    counter = energy_counter(rapl)
+    if counter:
+        energy_file, wrap, prev = counter
     start = last = time.monotonic()
     out = csv.writer(sys.stdout)
     columns = ["utc", "policy", "ec_curve_c", "package_c", "package_w",
@@ -69,7 +84,7 @@ def main():
         time.sleep(max(0, start + second - time.monotonic()))
         now = time.monotonic()
         watts = None
-        if has_energy:
+        if counter:
             energy = number(energy_file)
             watts = round(((energy - prev) % wrap) / (now - last) / 1e6, 2)
             prev = energy

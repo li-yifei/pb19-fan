@@ -123,6 +123,7 @@ The default CSV format is
 unchanged. The sampler records both tachometers, measured channel-one duty (0–255), EC curve
 temperature, CPU package temperature, and average RAPL package watts over
 each interval. Package power excludes the rest of the system.
+If RAPL is missing, unreadable at startup or reports an invalid range, the sampler leaves `package_w` blank and continues collecting fan data. Diagnostics go to stderr.
 
 `temp1_input` (label `EC fan curve`) reports the EC's smoothed curve input in
 millidegrees Celsius when this driver owns the active curve. The first
